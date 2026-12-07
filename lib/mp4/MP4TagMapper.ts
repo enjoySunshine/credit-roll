@@ -99,6 +99,7 @@ const mp4TagMap: INativeTagMap = {
   cprt: 'copyright',
   '©cpy': 'copyright',
   '----:com.apple.iTunes:LICENSE': 'license',
+  '----:com.apple.iTunes:RATING': 'rating',
   '©too': 'encodedBy',
   pgap: 'gapless',
   '----:com.apple.iTunes:BARCODE': 'barcode',
@@ -166,6 +167,27 @@ export class MP4TagMapper extends CaseInsensitiveTagMap {
       tag.value.startsWith('MusicMagic Fingerprint')
     ) {
       tag.value = tag.value.slice('MusicMagic Fingerprint'.length).trimStart();
+    }
+    const ratingKey = '----:com.apple.iTunes:RATING';
+    if (typeof tag.value === 'string') {
+      if (tag.id.toUpperCase() === ratingKey.toUpperCase()) {
+        // Freeform rating without a source uses the Winamp-style 0..100 scale.
+        tag.value = {
+          source: undefined,
+          rating: Number.parseFloat(tag.value) / 100
+        };
+        return;
+      }
+      const ratingPrefix = `${ratingKey}:`;
+      if (tag.id.toUpperCase().startsWith(ratingPrefix.toUpperCase())) {
+        // A sourced freeform rating stores the 0..1 score; the name suffix is the source.
+        tag.value = {
+          source: tag.id.slice(ratingPrefix.length),
+          rating: Number.parseFloat(tag.value)
+        };
+        tag.id = ratingKey;
+        return;
+      }
     }
     switch (tag.id) {
       case 'rate':

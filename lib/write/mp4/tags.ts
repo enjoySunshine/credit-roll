@@ -211,7 +211,8 @@ export function editItems(
       field === 'podcast' ||
       field === 'showMovement' ||
       field === 'compilation' ||
-      field === 'gapless'
+      field === 'gapless' ||
+      field === 'rating'
     ) {
       continue;
     }
@@ -362,6 +363,40 @@ export function editItems(
       const b = new Uint8Array(2);
       Token.UINT16_BE.put(b, 0, bpm);
       replace('tmpo', atom('tmpo', data(21, b)));
+    }
+  }
+  if (patch.rating !== undefined) {
+    if (patch.rating !== null && !Array.isArray(patch.rating)) {
+      throw new InvalidPatchError('rating must be an array or null');
+    }
+    // A rating replaces both the source-less rate atom and any sourced freeform ratings.
+    replace('rate', null);
+    const ratingPrefix = canonical('----:com.apple.iTunes:RATING');
+    for (const entry of existing) {
+      const key = canonical(entry.key);
+      if (key === ratingPrefix || key.startsWith(`${ratingPrefix}:`)) {
+        replace(entry.key, null);
+      }
+    }
+    for (const entry of patch.rating ?? []) {
+      if (!entry || typeof entry !== 'object') {
+        throw new InvalidPatchError('Invalid MP4 rating');
+      }
+      if (typeof entry.rating !== 'number' || !Number.isFinite(entry.rating) || entry.rating < 0 || entry.rating > 1) {
+        throw new InvalidPatchError('MP4 rating must be between 0 and 1');
+      }
+      if (entry.source !== undefined && typeof entry.source !== 'string') {
+        throw new InvalidPatchError('Invalid MP4 rating source');
+      }
+      if (entry.source) {
+        // A sourced rating keeps the 0..1 score in a freeform item named after the source.
+        const key = `----:com.apple.iTunes:RATING:${entry.source}`;
+        replace(key, item(key, String(entry.rating)));
+      } else {
+        // The rate atom holds a 0..100 score; trim binary floating-point noise.
+        const percent = Number((entry.rating * 100).toPrecision(15));
+        replace('rate', atom('rate', data(0, encodeUtf8(String(percent)))));
+      }
     }
   }
   for (const [field, key] of [

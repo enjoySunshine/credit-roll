@@ -35,6 +35,7 @@ const fixtures = [
   "flac/MusicBrainz - Beth Hart - Sinner's Prayer.flac",
   'ogg/generated-vorbis.ogg',
   'ogg/generated-opus.opus',
+  'mp4/aac-faststart.m4a',
   'wav'
 ];
 // Read the written bytes with the consumer's parser, not the editor's read API.
@@ -120,10 +121,28 @@ describe.each(fixtures)('common rating round trips: %s', file => {
   });
 });
 
-it('rejects common rating writes for MP4, which has no writable common rating mapping', async () => {
+it('stores MP4 ratings in the rate atom and sourced freeform items', async () => {
+  let data: Uint8Array = await readFile(new URL('./samples/mp4/aac-faststart.m4a', import.meta.url));
+  data = await updateBuffer(data, {
+    rating: [{ source: 'editor@example.com', rating: 0.8 }, { rating: 0.4 }]
+  });
+  const native = (await parseBuffer(data)).native.iTunes ?? [];
+  expect(native.filter(tag => tag.id === '----:com.apple.iTunes:RATING:editor@example.com')).toEqual([
+    { id: '----:com.apple.iTunes:RATING:editor@example.com', value: '0.8' }
+  ]);
+  expect(native.filter(tag => tag.id === 'rate')).toEqual([{ id: 'rate', value: '40' }]);
+  data = await updateBuffer(data, { rating: null });
+  const cleared = (await parseBuffer(data)).native.iTunes ?? [];
+  expect(cleared.some(tag => tag.id === 'rate' || tag.id.startsWith('----:com.apple.iTunes:RATING'))).toBe(false);
+});
+
+it('rejects invalid MP4 rating values', async () => {
   const input = await readFile(new URL('./samples/mp4/aac-faststart.m4a', import.meta.url));
-  await expect(updateBuffer(input, { rating: [{ source: 'dopamine', rating: 0.5 }] })).rejects.toThrow(
-    'MP4 common field is not writable: rating'
+  await expect(updateBuffer(input, { rating: [{ rating: 1.5 }] })).rejects.toThrow(
+    'MP4 rating must be between 0 and 1'
+  );
+  await expect(updateBuffer(input, { rating: [{ source: 'editor@example.com' }] })).rejects.toThrow(
+    'MP4 rating must be between 0 and 1'
   );
 });
 

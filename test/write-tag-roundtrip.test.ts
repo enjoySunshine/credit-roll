@@ -92,6 +92,7 @@ const mp4Fields = [
   'discSubtitle',
   'movementTotal',
   'compilation',
+  'rating',
   'bpm',
   'mood',
   'media',
